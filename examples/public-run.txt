@@ -1,0 +1,21 @@
+# Output of the two public-buildfile scripts, run 2026-11-25 at commit a1e52ac1, Python 3.13.18.
+# The buildfile belongs to QNX; both scripts fetch it from QNX's GitLab at run time and keep no copy.
+
+$ python examples/check_public.py
+checking https://gitlab.com/qnx/hypervisor/getting-started/-/raw/46431d5f7870357dd3fbc4160a5a47b952f0b8a7/rpi4-hypervisor.build (1047 lines)
+0 error(s), 0 warning(s), 0 note(s)
+
+$ python examples/plant_public.py
+planting mistakes in https://gitlab.com/qnx/hypervisor/getting-started/-/raw/46431d5f7870357dd3fbc4160a5a47b952f0b8a7/rpi4-hypervisor.build (1047 lines)
+original: 0 finding(s)
+ 1. the runtime linker file is left out of the image: caught, IFS020 on line 20
+ 2. the runtime linker link names a wrong version: caught, IFS020 on line 20
+ 3. the serial driver is started in the background before the console is reopened: caught, IFS031 on line 159
+ 4. a driver the startup script runs is left out of the image: caught, IFS030 on line 59
+ 5. the kernel's name is misspelled in the bootstrap: caught, IFS032 on line 12
+ 6. the board's startup program is left out of the bootstrap: caught, IFS032 on line 10
+ 7. the bootstrap names a 32-bit CPU: caught, IFS014 on line 10
+ 8. an attribute name is mistyped: caught, IFS040 on line 167
+ 9. a library line is pasted twice: caught, IFS003 on line 799
+10. the startup script's closing brace is deleted: caught, IFS001 on line 15
+10 of 10 planted mistakes caught

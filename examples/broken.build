@@ -1,0 +1,36 @@
+# Demo boot image for a 64-bit (aarch64le) board. The binaries are synthetic stand-ins
+# made by make_demo.py; every mistake below is one that boots "almost".
+
+[image=0x80000]
+[virtual=aarch64le,raw] .bootstrap = {
+    startup-demo-board -v
+    PATH=/proc/boot procnto-smp-instr -v
+}
+
+[+script] .script = {
+    i2c-demo &
+    devc-serdemo -e -b115200 &
+    reopen /dev/ser1
+    sensord -d /dev/i2c1 &
+    telemetry &
+    slog2info -w &
+    [+session] ksh &
+}
+
+# Libraries
+libc.so
+libgcc_s.so.1
+
+# Programs
+devc-serdemo
+ksh
+sensord
+[perms=0644] sensorctl
+[perms=0755] logger=logger-hostbuild
+telemetry=telemetry-x86
+healthcheck.sh
+i2c-demo
+[type=link] /bin/sh=/proc/boot/kshh
+[prem=0644] /etc/motd = {
+Welcome.
+}

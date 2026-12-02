@@ -1,0 +1,35 @@
+# The same image with every finding fixed.
+
+[image=0x80000]
+[virtual=aarch64le,raw] .bootstrap = {
+    startup-demo-board -v
+    PATH=/proc/boot procnto-smp-instr -v
+}
+
+[+script] .script = {
+    i2c-demo &
+    devc-serdemo -e -b115200 &
+    waitfor /dev/ser1
+    reopen /dev/ser1
+    waitfor /dev/i2c1
+    sensord -d /dev/i2c1 &
+    [+session] ksh &
+}
+
+# Runtime linker and libraries
+/usr/lib/ldqnx-64.so.2=ldqnx-64.so.2
+libc.so
+libgcc_s.so.1
+libsensor.so.1
+
+# Programs
+devc-serdemo
+ksh
+sensord
+healthcheck.sh
+i2c-demo
+
+[type=link] /bin/sh=/proc/boot/ksh
+[perms=0644] /etc/motd = {
+Welcome.
+}
