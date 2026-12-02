@@ -162,6 +162,14 @@ def _unquote(text: str) -> str:
     return text
 
 
+def _host_basename(name: str) -> str:
+    """The file name of a host path; on Windows hosts '\\' also separates (C:\\dir\\prog)."""
+    seps = "/\\" if os.name == "nt" or re.match(r"^[A-Za-z]:\\", name) else "/"
+    trimmed = name.rstrip(seps)
+    cut = max(trimmed.rfind(c) for c in seps)
+    return trimmed[cut + 1:] or name
+
+
 def target_path(name: str, prefix: str) -> str:
     if name.startswith("/"):
         return posixpath.normpath(name)
@@ -245,7 +253,7 @@ def parse_buildfile(text: str, path: str = "<buildfile>",
         ftype = ftype if isinstance(ftype, str) else "file"
         # A bare host path (no '=') lands under the prefix by its basename, as mkifs places
         # it: `/home/me/x86_64/hello` becomes /proc/boot/hello. Directories keep their path.
-        place = name if value is not None or ftype == "dir" else posixpath.basename(name.rstrip("/")) or name
+        place = name if value is not None or ftype == "dir" else _host_basename(name)
         entry = Entry(name=name, target=target_path(place, prefix), kind="file",
                       line=lineno, attrs=attrs)
 

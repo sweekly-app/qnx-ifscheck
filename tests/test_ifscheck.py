@@ -70,6 +70,16 @@ class Stage:
         shutil.rmtree(self.dir, ignore_errors=True)
 
 
+def clang_targets_qnx800():
+    """clang and ld.lld on PATH, and a clang new enough to know aarch64-unknown-nto-qnx800."""
+    clang = shutil.which("clang")
+    if not (clang and shutil.which("ld.lld")):
+        return False
+    r = subprocess.run([clang, "--target=aarch64-unknown-nto-qnx800", "-fsyntax-only", "-x", "c", "-"],
+                       input=b"", capture_output=True, timeout=60)
+    return r.returncode == 0
+
+
 def run_check(text, stage=None, **opts):
     bf = parse_buildfile(text, os.path.join(stage.dir if stage else ROOT, "test.build"), env={})
     o = Options(search=[stage.dir] if stage else [], env={}, **opts)
@@ -319,7 +329,8 @@ class RuleTests(unittest.TestCase):
         self.s.elf("app", interp=LDQNX, needed=["libc.so.6"])
         self.s.elf("app2", interp=LDQNX, needed=["libc.so.6"], mode=0o644)
         findings, _ = run_check(GOOD + "[perms=0644] app\napp2\n[perms=0755] app3=app2\n", self.s)
-        self.assertEqual(rules_of(findings), ["IFS015", "IFS015"])
+        # a Windows host has no mode bits, so app2's 0644 there is not seen (mkifs guesses 0755)
+        self.assertEqual(rules_of(findings), ["IFS015"] * (2 if rules_mod.host_has_modes() else 1))
         # a library without x bits is fine
         findings, _ = run_check(GOOD + "[perms=0644] libc.so.6\n", self.s)
         self.assertNotIn("IFS015", rules_of(findings))
@@ -436,8 +447,9 @@ class RuleTests(unittest.TestCase):
             self.assertEqual(findings, [])
             findings, _ = run_check(GOOD + "[perms=0644] app\n", self.s)
             self.assertEqual(rules_of(findings), ["IFS015"])
-        findings, _ = run_check(GOOD + "app\n", self.s)
-        self.assertEqual(rules_of(findings), ["IFS015"])
+        if rules_mod.host_has_modes():
+            findings, _ = run_check(GOOD + "app\n", self.s)
+            self.assertEqual(rules_of(findings), ["IFS015"])
 
     def test_procmgr_symlink_provides_paths(self):
         text = GOOD.replace("/usr/lib/ldqnx-64.so.2=ldqnx-64.so.2\n", "ldqnx-64.so.2\n").replace(
@@ -518,7 +530,7 @@ class RuleTests(unittest.TestCase):
             bf = parse_buildfile(text, os.path.join(self.s.dir, "t.build"), env={})
             img = build_image(bf, Options(search=[self.s.dir], roots=[root], env={}))
             self.assertEqual(check(img), [])
-            bf = parse_buildfile("[search=%s/aarch64le/usr/bin] sensord\n" % root + GOOD,
+            bf = parse_buildfile("[search=%s/aarch64le/usr/bin] sensord\n" % root.replace(os.sep, "/") + GOOD,
                                  os.path.join(self.s.dir, "t.build"), env={})
             img = build_image(bf, Options(search=[self.s.dir], env={}))
             self.assertEqual(check(img), [])
@@ -701,7 +713,7 @@ class DemoTests(unittest.TestCase):
         sarif = json.loads(format_sarif(self._check("broken.build")))
         self.assertEqual(len(sarif["runs"][0]["results"]), 10)
 
-    @unittest.skipUnless(shutil.which("clang") and shutil.which("ld.lld"), "needs clang and ld.lld")
+    @unittest.skipUnless(clang_targets_qnx800(), "needs clang with the nto-qnx800 target and ld.lld")
     def test_llvm_built_demo_gives_the_same_findings(self):
         import make_demo  # noqa: PLC0415
         real = make_demo.build(os.path.join(self.tmp, "llvm"), llvm=True)
@@ -1009,7 +1021,8 @@ class HelloWorldWalkthroughTests(unittest.TestCase):
         self.s.elf("x86_64/helloworld", machine="x86_64", interp=LDQNX,
                    needed=["libc.so.6", "libgcc_s.so.1"])
         # the post names the program by its absolute host path, with no '='
-        self.host = os.path.join(self.s.dir, "x86_64", "helloworld") + "\n"
+        # forward slashes: they work on every host (ifscheck does not yet keep '\\' in attributes)
+        self.host = os.path.join(self.s.dir, "x86_64", "helloworld").replace(os.sep, "/") + "\n"
 
     def tearDown(self):
         self.s.cleanup()
@@ -1040,6 +1053,10 @@ class HelloWorldWalkthroughTests(unittest.TestCase):
         self.assertEqual(self.found(self.BOOT_AUTO + self.INIT % self.LINK + "ldqnx-64.so.2\n"
                                     "[autoso=add]\n" + self.host),
                          [("IFS010", "note"), ("IFS010", "note")])
+
+    def test_a_windows_host_path_lands_by_its_file_name(self):
+        bf = parse_buildfile("C:\\work\\x86_64\\helloworld\nC:/work/x86_64/hello2\n", "t.build", env={})
+        self.assertEqual([e.target for e in bf.entries], ["/proc/boot/helloworld", "/proc/boot/hello2"])
 
     def test_virtual_with_no_cpu_means_x86_64_or_processor(self):
         _, img = run_check(self.BOOT_AUTO + self.INIT % self.LINK, self.s)
